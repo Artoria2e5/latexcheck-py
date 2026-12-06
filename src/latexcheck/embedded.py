@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
+
+import jsonc
 
 from .diagnostics import Diagnostic, diagnostics_to_positions
 from .helpers import SupportedLanguages
@@ -82,15 +83,22 @@ def _parse_rule(raw) -> MathRule:
     )
 
 
-def load_formats(path: str) -> Dict[str, EmbeddedFormat]:
+def load_jsonc(path: str):
+    """Read a JSON with Comments file, dropping comments and trailing commas."""
     with open(path, mode="r", encoding="utf-8") as infile:
-        data = json.load(infile)
+        return jsonc.load(infile)
+
+
+def load_formats(path: str) -> Dict[str, EmbeddedFormat]:
+    data = load_jsonc(path)
     if isinstance(data, dict):
         raw_formats = data.get("formats", [])
     elif isinstance(data, list):
         raw_formats = data
     else:
-        raise ValueError("config must be a JSON object or array")
+        raise ValueError("config must be a JSON with Comments object or array")
+    if not isinstance(raw_formats, list):
+        raise ValueError("formats must be an array")
 
     formats: Dict[str, EmbeddedFormat] = {}
     for raw in raw_formats:

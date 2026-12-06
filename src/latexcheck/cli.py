@@ -14,6 +14,7 @@ from .diagnostics import Diagnostic
 from .embedded import (
     collect_diagnostics_embedded,
     load_formats,
+    load_jsonc,
     perform_checks_embedded,
     resolve_format,
 )
@@ -149,10 +150,70 @@ def collect_files(paths, recursive, ignore_patterns):
     return files
 
 
+CONFIG_KEYS = {
+    "formats",
+    "paths",
+    "format",
+    "language",
+    "rich",
+    "exclude",
+    "ignore",
+    "recursive",
+    "grouped",
+}
+
+
+def _string_list(value, name):
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise ValueError(f"{name} must be a string or a list of non-empty strings")
+    return value
+
+
+def load_config(path):
+    data = load_jsonc(path)
+    if isinstance(data, list):
+        return load_formats(path), {}
+    if not isinstance(data, dict):
+        raise ValueError("config must be a JSON with Comments object or list")
+
+    unknown = sorted(set(data) - CONFIG_KEYS)
+    if unknown:
+        raise ValueError("unknown config key(s): " + ", ".join(unknown))
+
+    options = {}
+    if "paths" in data:
+        options["paths"] = _string_list(data["paths"], "paths")
+    for key in ("format", "language"):
+        if key in data:
+            if not isinstance(data[key], str) or not data[key]:
+                raise ValueError(f"{key} must be a non-empty string")
+            options[key] = data[key]
+    if "rich" in data:
+        value = data["rich"]
+        if isinstance(value, bool):
+            options["rich"] = value
+        elif isinstance(value, str) and value.upper() in ("Y", "N"):
+            options["rich"] = value.upper() == "Y"
+        else:
+            raise ValueError("rich must be a boolean or Y/N")
+    for key in ("recursive", "grouped"):
+        if key in data:
+            if not isinstance(data[key], bool):
+                raise ValueError(f"{key} must be a boolean")
+            options[key] = data[key]
+    for key in ("exclude", "ignore"):
+        if key in data:
+            options[key] = _string_list(data[key], key)
+
+    return (load_formats(path) if "formats" in data else {}), options
+
+
 def main():
     parser = argparse.ArgumentParser(description="Perform checks on LaTeX files.")
-    parser.add_argument("paths", nargs="+", metavar="PATH", help="Files, or directories with -R")
-    parser.add_argument("-R", "--recursive", action="store_true", help="Recurse into directories")
+    parser.add_argument("paths", nargs="*", metavar="PATH", help="Files or directories; defaults to config paths")
+    parser.add_argument("-R", "--recursive", action="store_true", default=None, help="Recurse into directories")
     parser.add_argument(
         "-I",
         "--ignore",
@@ -161,14 +222,14 @@ def main():
         help="Ignore paths matching PATTERN during recursion (repeatable; gitignore-style)",
     )
     parser.add_argument(
-        "-l", "--language", choices=["EN", "RU"], default="EN", help="Language for error descriptions (EN or RU)"
+        "-l", "--language", choices=["EN", "RU"], default=None, help="Language for error descriptions (EN or RU)"
     )
-    parser.add_argument("-r", "--rich", choices=["Y", "N"], help="Enable rich text in console output", default="Y")
+    parser.add_argument("-r", "--rich", choices=["Y", "N"], default=None, help="Enable rich text in console output")
     parser.add_argument(
         "--format",
         help="Input format: tex (default), markdown, doxygen, or a name defined in --config",
     )
-    parser.add_argument("--config", help="JSON file defining additional embedded-math formats")
+    parser.add_argument("--config", help="JSON with Comments file defining formats and CLI defaults")
     parser.add_argument(
         "--exclude",
         action="append",
@@ -189,42 +250,56 @@ def main():
     parser.add_argument(
         "--grouped",
         action="store_true",
+        default=None,
         help="Group results by check code with snippets and explanations",
     )
     args = parser.parse_args()
 
-    if args.ignore and not args.recursive:
-        parser.error("--ignore requires --recursive")
-
     config_formats = {}
+    options = {}
     if args.config:
         try:
-            config_formats = load_formats(args.config)
+            config_formats, options = load_config(args.config)
         except (OSError, ValueError) as e:
             print(f"Could not read config {args.config}: {e}")
-            return
+            return 1
 
-    if args.format:
+    paths = args.paths or options.get("paths", [])
+    if not paths:
+        parser.error("the following arguments are required: PATH")
+    recursive = args.recursive if args.recursive is not None else options.get("recursive", False)
+    ignore = list(options.get("ignore", [])) + list(args.ignore or [])
+    if ignore and not recursive:
+        parser.error("--ignore requires --recursive")
+    requested_format = args.format or options.get("format")
+    language_name = (args.language or options.get("language", "EN")).upper()
+    if language_name not in ("EN", "RU"):
+        parser.error("language must be EN or RU")
+    rich_name = args.rich if args.rich is not None else ("Y" if options.get("rich", True) else "N")
+    grouped = args.grouped if args.grouped is not None else options.get("grouped", False)
+    exclude_values = list(options.get("exclude", [])) + list(args.exclude or [])
+
+    if requested_format:
         try:
-            resolve_format("", args.format, config_formats)
+            resolve_format("", requested_format, config_formats)
         except ValueError as e:
             print(str(e))
-            return
+            return 1
 
-    files = collect_files(args.paths, args.recursive, args.ignore)
+    files = collect_files(paths, recursive, ignore)
     if not files:
         return
 
-    language = SupportedLanguages.EN if args.language.lower() == "en" else SupportedLanguages.RU
-    rich = args.rich.lower() == "y"
-    excluded = parse_excludes(args.exclude)
+    language = SupportedLanguages.EN if language_name == "EN" else SupportedLanguages.RU
+    rich = rich_name == "Y"
+    excluded = parse_excludes(exclude_values)
     total_chosen = 0
     total_skipped = 0
     had_findings = False
 
     for filename in files:
         try:
-            format_name, rules = resolve_format(filename, args.format, config_formats)
+            format_name, rules = resolve_format(filename, requested_format, config_formats)
         except ValueError as e:
             print(f"{filename}: {e}")
             continue
@@ -262,7 +337,7 @@ def main():
                 sys.stdout.writelines(diff)
             continue
 
-        if args.grouped:
+        if grouped:
             if len(files) > 1:
                 print(f"{filename}:")
             if rules is None:
