@@ -174,6 +174,69 @@ class ConfigTests(unittest.TestCase):
             with open(output_path, "r", encoding="utf-8") as hits:
                 self.assertIn("BACKSLASH_NEEDED", hits.read())
 
+    def test_short_format_and_grouped_flags(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            stdout, status = self.run_main(["-t", "tex", "-g", sample])
+            self.assertIn("BACKSLASH_NEEDED:", stdout)
+            self.assertEqual(status, 1)
+
+    def test_short_exclude_flag(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            stdout, status = self.run_main(["-x", "BACKSLASH_NEEDED", sample])
+            self.assertEqual(stdout, "")
+            self.assertEqual(status, 0)
+
+    def test_short_fix_flag(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            stdout, status = self.run_main(["-f", sample])
+            self.assertIn("+\\[ V \\leftarrow \\max(R,G,B) \\]", stdout)
+            self.assertEqual(status, 0)
+
+    def test_short_config_and_output_flags(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            output_path = os.path.join(tmp, "hits.txt")
+            config = os.path.join(tmp, "config.json")
+            write_jsonc(
+                config,
+                "{\n"
+                f'  "paths": {json.dumps([sample])},\n'
+                '  "format": "tex",\n'
+                "}\n",
+            )
+            stdout, status = self.run_main(["-c", config, "-o", output_path])
+            self.assertEqual(stdout, "")
+            self.assertEqual(status, 1)
+            with open(output_path, "r", encoding="utf-8") as hits:
+                self.assertIn("BACKSLASH_NEEDED", hits.read())
+
+    def test_short_write_flag(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            stdout, status = self.run_main(["-w", sample])
+            self.assertIn("Applied 1 fix(es)", stdout)
+            self.assertEqual(status, 0)
+            with open(sample, "r", encoding="utf-8", newline="") as infile:
+                self.assertIn("\\max", infile.read())
+
     def test_unknown_config_key_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = os.path.join(tmp, "config.json")

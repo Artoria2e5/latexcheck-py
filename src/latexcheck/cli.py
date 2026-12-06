@@ -227,12 +227,14 @@ def main():
     )
     parser.add_argument("-r", "--rich", choices=["Y", "N"], default=None, help="Enable rich text in console output")
     parser.add_argument(
+        "-t",
         "--format",
         help="Input format: tex (default), markdown, doxygen, or a name defined in --config",
     )
-    parser.add_argument("--config", help="JSON with Comments file defining formats and CLI defaults")
+    parser.add_argument("-c", "--config", help="JSON with Comments file defining formats and CLI defaults")
     parser.add_argument("-o", "--output", metavar="FILE", help="Write results to FILE instead of stdout")
     parser.add_argument(
+        "-x",
         "--exclude",
         action="append",
         metavar="CODE",
@@ -240,16 +242,19 @@ def main():
     )
     fix_group = parser.add_mutually_exclusive_group()
     fix_group.add_argument(
+        "-f",
         "--fix",
         action="store_true",
         help="Print a unified diff of the fixes suggested by the checks",
     )
     fix_group.add_argument(
+        "-w",
         "--write",
         action="store_true",
         help="Apply the suggested fixes to the files in place",
     )
     parser.add_argument(
+        "-g",
         "--grouped",
         action="store_true",
         default=None,
