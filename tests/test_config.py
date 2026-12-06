@@ -124,6 +124,56 @@ class ConfigTests(unittest.TestCase):
             self.assertIn("custom", formats)
             self.assertEqual(formats["custom"].extensions, [".md"])
 
+    def test_output_option_writes_results(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            output_path = os.path.join(tmp, "hits.txt")
+            stdout, status = self.run_main(["--output", output_path, sample])
+            self.assertEqual(stdout, "")
+            self.assertEqual(status, 1)
+            with open(output_path, "r", encoding="utf-8") as hits:
+                self.assertIn("BACKSLASH_NEEDED", hits.read())
+
+    def test_output_cannot_overwrite_an_input(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                stdout, status = self.run_main(["--output", sample, sample])
+            self.assertEqual(status, 1)
+            self.assertEqual(stdout, "")
+            self.assertIn("also an input file", err.getvalue())
+            with open(sample, "r", encoding="utf-8", newline="") as infile:
+                self.assertEqual(infile.read(), source)
+
+    def test_config_can_set_output(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = os.path.join(tmp, "sample.tex")
+            with open(sample, "w", encoding="utf-8", newline="") as outfile:
+                outfile.write(source)
+            output_path = os.path.join(tmp, "hits.txt")
+            config = os.path.join(tmp, "config.json")
+            write_jsonc(
+                config,
+                "{\n"
+                f'  "paths": {json.dumps([sample])},\n'
+                '  "output": ' + json.dumps(output_path) + ',\n'
+                '  "format": "tex",\n'
+                "}\n",
+            )
+            stdout, status = self.run_main(["--config", config])
+            self.assertEqual(stdout, "")
+            self.assertEqual(status, 1)
+            with open(output_path, "r", encoding="utf-8") as hits:
+                self.assertIn("BACKSLASH_NEEDED", hits.read())
+
     def test_unknown_config_key_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = os.path.join(tmp, "config.json")

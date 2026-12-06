@@ -155,6 +155,7 @@ CONFIG_KEYS = {
     "paths",
     "format",
     "language",
+    "output",
     "rich",
     "exclude",
     "ignore",
@@ -185,7 +186,7 @@ def load_config(path):
     options = {}
     if "paths" in data:
         options["paths"] = _string_list(data["paths"], "paths")
-    for key in ("format", "language"):
+    for key in ("format", "language", "output"):
         if key in data:
             if not isinstance(data[key], str) or not data[key]:
                 raise ValueError(f"{key} must be a non-empty string")
@@ -230,6 +231,7 @@ def main():
         help="Input format: tex (default), markdown, doxygen, or a name defined in --config",
     )
     parser.add_argument("--config", help="JSON with Comments file defining formats and CLI defaults")
+    parser.add_argument("-o", "--output", metavar="FILE", help="Write results to FILE instead of stdout")
     parser.add_argument(
         "--exclude",
         action="append",
@@ -290,97 +292,116 @@ def main():
     if not files:
         return
 
-    language = SupportedLanguages.EN if language_name == "EN" else SupportedLanguages.RU
-    rich = rich_name == "Y"
-    excluded = parse_excludes(exclude_values)
-    total_chosen = 0
-    total_skipped = 0
-    had_findings = False
-
-    for filename in files:
+    output_path = args.output or options.get("output")
+    output_file = None
+    saved_stdout = sys.stdout
+    if output_path:
+        output_abs = os.path.normcase(os.path.abspath(output_path))
+        if any(os.path.normcase(os.path.abspath(name)) == output_abs for name in files):
+            print(f"{output_path!r} is also an input file; choose another --output", file=sys.stderr)
+            return 1
         try:
-            format_name, rules = resolve_format(filename, requested_format, config_formats)
-        except ValueError as e:
-            print(f"{filename}: {e}")
-            continue
+            output_file = open(output_path, "w", encoding="utf-8", newline="")
+        except OSError as error:
+            print(f"Could not write {output_path}: {error}", file=sys.stderr)
+            return 1
+        sys.stdout = output_file
+    try:
+        language = SupportedLanguages.EN if language_name == "EN" else SupportedLanguages.RU
+        rich = rich_name == "Y"
+        excluded = parse_excludes(exclude_values)
+        total_chosen = 0
+        total_skipped = 0
+        had_findings = False
 
-        try:
-            with open(filename, mode="r", encoding="utf-8", newline="") as infile:
-                source = infile.read()
-        except UnicodeDecodeError:
-            continue
-        except OSError as e:
-            print(f"Could not read {filename}: {e}", file=sys.stderr)
-            continue
+        for filename in files:
+            try:
+                format_name, rules = resolve_format(filename, requested_format, config_formats)
+            except ValueError as e:
+                print(f"{filename}: {e}")
+                continue
 
-        if args.fix or args.write:
+            try:
+                with open(filename, mode="r", encoding="utf-8", newline="") as infile:
+                    source = infile.read()
+            except UnicodeDecodeError:
+                continue
+            except OSError as e:
+                print(f"Could not read {filename}: {e}", file=sys.stderr)
+                continue
+
+            if args.fix or args.write:
+                if rules is None:
+                    diagnostics = collect_diagnostics(source, language=language, debug_mode=False)
+                else:
+                    diagnostics = collect_diagnostics_embedded(source, rules, language=language)
+                diagnostics = [diagnostic for diagnostic in diagnostics if diagnostic.code not in excluded]
+                fixed, chosen, skipped = fix_source(source, diagnostics, format_name)
+                total_chosen += len(chosen)
+                total_skipped += len(skipped)
+
+                if args.write:
+                    if fixed != source:
+                        with open(filename, mode="w", encoding="utf-8", newline="") as outfile:
+                            outfile.write(fixed)
+                else:
+                    diff = difflib.unified_diff(
+                        source.splitlines(keepends=True),
+                        fixed.splitlines(keepends=True),
+                        fromfile=filename,
+                        tofile=filename,
+                    )
+                    sys.stdout.writelines(diff)
+                continue
+
+            if grouped:
+                if len(files) > 1:
+                    print(f"{filename}:")
+                if rules is None:
+                    errors = perform_checks(source, language=language, debug_mode=False)
+                else:
+                    errors = perform_checks_embedded(source, rules, language=language)
+                errors = filter_errors(errors, excluded)
+                had_findings = had_findings or bool(errors)
+
+                for key, value in errors.items():
+                    print(f"{key}:")
+                    print("\n    ".join(repr(source[max(0, t - 10) : t + 20]) for t in value))
+                    if explanation := error_descriptions[language][key]:
+                        print(f'\nExplanation:  {html_to_console(explanation["msg"], rich_text=rich)}\n')
+                continue
+
             if rules is None:
                 diagnostics = collect_diagnostics(source, language=language, debug_mode=False)
             else:
                 diagnostics = collect_diagnostics_embedded(source, rules, language=language)
             diagnostics = [diagnostic for diagnostic in diagnostics if diagnostic.code not in excluded]
-            fixed, chosen, skipped = fix_source(source, diagnostics, format_name)
-            total_chosen += len(chosen)
-            total_skipped += len(skipped)
+            diagnostics.sort(key=lambda diagnostic: diagnostic_sort_key(source, diagnostic))
 
-            if args.write:
-                if fixed != source:
-                    with open(filename, mode="w", encoding="utf-8", newline="") as outfile:
-                        outfile.write(fixed)
-            else:
-                diff = difflib.unified_diff(
-                    source.splitlines(keepends=True),
-                    fixed.splitlines(keepends=True),
-                    fromfile=filename,
-                    tofile=filename,
-                )
-                sys.stdout.writelines(diff)
-            continue
+            seen = set()
+            for diagnostic in diagnostics:
+                key = (diagnostic.code, diagnostic.start, diagnostic.end)
+                if key in seen:
+                    continue
+                seen.add(key)
+                location = format_location(source, diagnostic)
+                if location is None:
+                    print(f"{filename}: {diagnostic.code}")
+                else:
+                    print(f"{filename}:{location}: {diagnostic.code}")
+                had_findings = True
 
-        if grouped:
-            if len(files) > 1:
-                print(f"{filename}:")
-            if rules is None:
-                errors = perform_checks(source, language=language, debug_mode=False)
-            else:
-                errors = perform_checks_embedded(source, rules, language=language)
-            errors = filter_errors(errors, excluded)
-            had_findings = had_findings or bool(errors)
-
-            for key, value in errors.items():
-                print(f"{key}:")
-                print("\n    ".join(repr(source[max(0, t - 10) : t + 20]) for t in value))
-                if explanation := error_descriptions[language][key]:
-                    print(f'\nExplanation:  {html_to_console(explanation["msg"], rich_text=rich)}\n')
-            continue
-
-        if rules is None:
-            diagnostics = collect_diagnostics(source, language=language, debug_mode=False)
-        else:
-            diagnostics = collect_diagnostics_embedded(source, rules, language=language)
-        diagnostics = [diagnostic for diagnostic in diagnostics if diagnostic.code not in excluded]
-        diagnostics.sort(key=lambda diagnostic: diagnostic_sort_key(source, diagnostic))
-
-        seen = set()
-        for diagnostic in diagnostics:
-            key = (diagnostic.code, diagnostic.start, diagnostic.end)
-            if key in seen:
-                continue
-            seen.add(key)
-            location = format_location(source, diagnostic)
-            if location is None:
-                print(f"{filename}: {diagnostic.code}")
-            else:
-                print(f"{filename}:{location}: {diagnostic.code}")
-            had_findings = True
-
-    if args.fix and not total_chosen:
-        print("No fixes suggested.")
-    if args.write:
-        print(f"Applied {total_chosen} fix(es); skipped {total_skipped} overlapping fix(es).")
-    if args.fix or args.write:
-        return 0
-    return 1 if had_findings else 0
+        if args.fix and not total_chosen:
+            print("No fixes suggested.")
+        if args.write:
+            print(f"Applied {total_chosen} fix(es); skipped {total_skipped} overlapping fix(es).")
+        if args.fix or args.write:
+            return 0
+        return 1 if had_findings else 0
+    finally:
+        if output_file is not None:
+            sys.stdout = saved_stdout
+            output_file.close()
 
 
 if __name__ == "__main__":
