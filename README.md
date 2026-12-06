@@ -27,6 +27,8 @@ latexcheck --format doxygen -R -I 3rdparty -I "*.min.js" doc/
 
 Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. The command exits 1 when it reports findings. Pass `--grouped` for the older output with snippets and explanations.
 
+Use `--output FILE` (or `-o FILE`) to write results to a file instead of stdout. Errors still go to stderr.
+
 ## Configuration
 
 `--config` reads a JSON with Comments file; comments and trailing commas are allowed.
@@ -41,6 +43,7 @@ It can define formats and defaults for most options:
   "ignore": ["3rdparty", "*.min.js"],
   "exclude": ["MULTIPLICATION_SIGN"],
   "language": "EN",
+  "output": "hits.txt",
   "rich": true,
   "grouped": false
 }
@@ -53,6 +56,7 @@ It can define formats and defaults for most options:
 - `ignore`: gitignore-style patterns for `recursive`; accepts a string or an array.
 - `exclude`: check codes to skip; accepts a string or an array.
 - `language`: `EN` or `RU`.
+- `output`: write results to this file instead of stdout.
 - `rich`: rich terminal output; `true`/`false`.
 - `grouped`: group findings by check code with snippets and explanations.
 
