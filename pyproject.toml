@@ -3,8 +3,8 @@ requires = ["setuptools>=42", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "latexcheck"
-version = "1.2.6"
+name = "latexcheck-2e5"
+version = "1.3.0"
 description = "LaTeX linter"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -17,7 +17,7 @@ classifiers = [
 dependencies = [
     "texsoup>=0.3.1",
 ]
-urls = { "Homepage" = "http://github.com/dainiak/latexcheck-py/" }
+urls = { "Homepage" = "https://github.com/Artoria2e5/latexcheck-py" }
 
 [tool.setuptools]
 package-dir = {"" = "src"}

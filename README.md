@@ -8,13 +8,17 @@ Please note that the checker’s output may easily contain false positives. This
 
 Installation:
 ```bash
-pip install latexcheck
+pip install latexcheck-2e5
 ```
+
+This fork is published as `latexcheck-2e5`; the console command is still `latexcheck`.
 
 Usage:
 ```bash
 latexcheck somefile.tex
 ```
+
+Each finding is printed on one line as `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. Pass `--grouped` for the older per-code output with snippets and explanations.
 
 TeX math is often embedded in Markdown or other markup instead of living in a standalone `.tex` file. Use `--format` to lint the formulas in place:
 
