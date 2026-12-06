@@ -157,7 +157,7 @@ def extract_math(source: str, rules: Iterable[MathRule]) -> List[MathSpan]:
                 if line_prefix is None and rule.infer_line_prefix:
                     line_start = source.rfind("\n", 0, start) + 1
                     before = source[line_start:start]
-                    match = re.match(r"[ \t]*(/\*\*|/\*!|\*|///|//!|//)[ \t]*", before)
+                    match = re.match(r"^[ \t]*(/\*\*|/\*!|\*|///|//!|//)[ \t]*", before)
                     if match:
                         marker = "*" if match.group(1) in ("/**", "/*!") else match.group(1)
                         line_prefix = r"^[ \t]*" + re.escape(marker) + r"[ \t]*"

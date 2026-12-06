@@ -387,24 +387,23 @@ def collect_diagnostics(
 
     re_td = re.compile(r"т\. ?(д\.|н\.|ч\.|к\.)", re.IGNORECASE)
     re_dash_no_spaces = re.compile(r"--([^- ~\n]|$)|(^|[^- ~\n])--")
-    re_dash_as_hyphen = re.compile(r"(^|\s)-\s+|\s+-(\s|$)")
+    re_dash_as_hyphen = re.compile(r"(^|\s)-\s|\s-(\s|$)")
     re_multiplication_star = re.compile(r"[^_^]\*|.\*")
-    re_space_before_punctuation = re.compile(r"\s+[?!.,;:]")
+    re_space_before_punctuation = re.compile(r"\s[?!.,;:]")
     re_space_after_punctuation = re.compile(r"[?!.,;:][^ ~\t\n\\]")
     re_space_before_parenthesis = re.compile(r"[^()\[\]{}\n\t-/+]\(")
     re_space_after_parenthesis = re.compile(r"\(\s")
     re_cyrillic_tricky_letter = re.compile(r"[уехаос]")
     re_latin_c_in_rus_text = re.compile(r"[а-яё]\s*c|c\s*[а-яё]", re.IGNORECASE)
-    re_math_command = re.compile(r"(\\(infty|cdot|sum))|([0-9 \n]+ *[=+*^])|([+*^] *[0-9 \n]+)")
+    re_math_command = re.compile(r"\\(?:infty|cdot|sum)\b|[0-9 \n][=+*^]|[=+*^][0-9 \n]")
     re_latin_letter_outside_math_ru = re.compile(r" (^|[, .~])[a-zA-Z]($|[,.:!? ~-]) ")
     re_latin_letter_outside_math_en = re.compile(r" (^|[, .~])[b-zA-HJ-Z]($|[,.:!? ~-]) ")
     re_capitalization_after_comma = re.compile(r"[,;:]\s*[А-ЯЁA-Z]")
     re_capitalization_after_period = re.compile(r"\.\s*[а-яёa-z]")
     re_starts_with_lowercase = re.compile(r"^\s*[а-яёa-z].*", re.DOTALL)
     re_starts_with_uppercase = re.compile(r"^\s*[А-ЯЁA-Z].*", re.DOTALL)
-    re_ends_with_space = re.compile(r".*[ \n\t]$", re.DOTALL)
     re_starts_with_cyrillic = re.compile(r"^[а-яё]", re.IGNORECASE)
-    re_ends_with_digit_or_letter = re.compile(r".*[0-9a-z]\s*$", re.IGNORECASE | re.DOTALL)
+    re_ends_with_digit_or_letter = re.compile(r"^.*[0-9a-z]\s*$", re.IGNORECASE | re.DOTALL)
     re_possibly_word = re.compile(r"([^a-z\\]|^)([a-z]{4,}|bad|[a-z]{2,3}\.)", re.IGNORECASE)
     re_multiple_spaces = re.compile(r"(~|\\:|\\ |\\,|\\!|\\>|\\space|\{ }){2,}")
     re_trivial_label = re.compile(
@@ -509,7 +508,7 @@ def collect_diagnostics(
             and node.token in ["ref", "eqref"]
             and node.prev_node
             and node.prev_node.token
-            and re_ends_with_space.search(node.prev_node.token)
+            and node.prev_node.token.endswith((" ", "\n", "\t"))
         ):
             add_error("NONBREAKABLE_SPACE_BEFORE_REF", node)
 
@@ -745,10 +744,10 @@ def html_to_console(html_text, rich_text=True, width=80):
     wrapper = textwrap.TextWrapper(width=width)
     text = wrapper.fill(text)
 
-    text = re.sub(r"<em>(.*?)</em>", f"{formats['italics']}\\1{formats['end']}", text)
-    text = re.sub(r"<strong>(.*?)</strong>", f"{formats['bold']}\\1{formats['end']}", text)
-    text = re.sub(r"<code>(.*?)</code>", f"{formats['green']}\\1{formats['end']}", text)
-    text = re.sub(r'<a\s+href="([^"]*?)"[^>]*>(.*?)</a>', f"[{formats['underline']}\\2{formats['end']}](\\1)", text)
+    text = re.sub(r"<em>([^<]*?)</em>", f"{formats['italics']}\\1{formats['end']}", text)
+    text = re.sub(r"<strong>([^<]*?)</strong>", f"{formats['bold']}\\1{formats['end']}", text)
+    text = re.sub(r"<code>([^<]*?)</code>", f"{formats['green']}\\1{formats['end']}", text)
+    text = re.sub(r'<a\s+href="([^"]*)"[^>]*>([^<]*?)</a>', f"[{formats['underline']}\\2{formats['end']}](\\1)", text)
 
     return text
 
