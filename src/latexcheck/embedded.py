@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
+from .diagnostics import Diagnostic, diagnostics_to_positions
 from .helpers import SupportedLanguages
 
 
@@ -114,21 +115,29 @@ def load_formats(path: str) -> Dict[str, EmbeddedFormat]:
     return formats
 
 
-def resolve_rules(filename: str, format_name: Optional[str], config_formats: Dict[str, EmbeddedFormat]):
+def resolve_format(
+    filename: str, format_name: Optional[str], config_formats: Dict[str, EmbeddedFormat]
+) -> Tuple[str, Optional[List[MathRule]]]:
     if format_name:
         if format_name == "tex":
-            return None
+            return "tex", None
         if format_name in BUILTIN_FORMATS:
-            return BUILTIN_FORMATS[format_name].rules
+            return format_name, BUILTIN_FORMATS[format_name].rules
         if format_name in config_formats:
-            return config_formats[format_name].rules
+            return format_name, config_formats[format_name].rules
         raise ValueError(f"unknown format: {format_name!r}")
 
-    for fmt in config_formats.values():
+    for name, fmt in config_formats.items():
         for extension in fmt.extensions:
             if filename.lower().endswith(extension.lower()):
-                return fmt.rules
-    return None
+                return name, fmt.rules
+    return "tex", None
+
+
+def resolve_rules(
+    filename: str, format_name: Optional[str], config_formats: Dict[str, EmbeddedFormat]
+) -> Optional[List[MathRule]]:
+    return resolve_format(filename, format_name, config_formats)[1]
 
 
 def extract_math(source: str, rules: Iterable[MathRule]) -> List[MathSpan]:
@@ -205,14 +214,14 @@ def _map_position(position: int, span: MathSpan, wrapper_length: int, body_offse
     return max(span.start, min(mapped, span.end))
 
 
-def perform_checks_embedded(
+def collect_diagnostics_embedded(
     source: str,
     rules: Iterable[MathRule],
     language: SupportedLanguages = SupportedLanguages.EN,
-):
-    from . import perform_checks
+) -> List[Diagnostic]:
+    from . import collect_diagnostics
 
-    errors: Dict[str, List[int]] = {}
+    diagnostics: List[Diagnostic] = []
     for span in extract_math(source, rules):
         body, body_offsets = _strip_line_prefixes(
             source[span.body_start : span.body_end], span.body_start, span.line_prefix
@@ -225,19 +234,47 @@ def perform_checks_embedded(
             wrapper_length = 1
 
         try:
-            fragment_errors = perform_checks(fragment, language=language)
+            fragment_diagnostics = collect_diagnostics(fragment, language=language)
         except Exception:
-            fragment_errors = {"PARSE_ERROR": [0]}
+            fragment_diagnostics = [Diagnostic("PARSE_ERROR", 0, 0)]
 
-        for code, positions in fragment_errors.items():
-            bucket = errors.setdefault(code, [])
-            if not positions:
-                if code == "PARSE_ERROR":
-                    bucket.append(span.start)
+        for diagnostic in fragment_diagnostics:
+            if diagnostic.start is None:
+                if diagnostic.code == "PARSE_ERROR":
+                    diagnostics.append(
+                        Diagnostic(
+                            diagnostic.code,
+                            span.start,
+                            span.start,
+                            in_math=True,
+                            display_math=span.mode == "display",
+                            span=span,
+                        )
+                    )
                 continue
-            for position in positions:
-                bucket.append(_map_position(position, span, wrapper_length, body_offsets))
+            start = _map_position(diagnostic.start, span, wrapper_length, body_offsets)
+            end = _map_position(
+                diagnostic.end if diagnostic.end is not None else diagnostic.start,
+                span,
+                wrapper_length,
+                body_offsets,
+            )
+            diagnostics.append(
+                Diagnostic(
+                    diagnostic.code,
+                    start,
+                    max(start, end),
+                    in_math=True,
+                    display_math=span.mode == "display" or diagnostic.display_math,
+                    span=span,
+                )
+            )
+    return diagnostics
 
-    for code, positions in errors.items():
-        errors[code] = list(dict.fromkeys(sorted(positions)))
-    return errors
+
+def perform_checks_embedded(
+    source: str,
+    rules: Iterable[MathRule],
+    language: SupportedLanguages = SupportedLanguages.EN,
+):
+    return diagnostics_to_positions(collect_diagnostics_embedded(source, rules, language=language))

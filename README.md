@@ -56,6 +56,15 @@ To silence a check that does not apply, use `--exclude` (repeatable, comma-separ
 latexcheck --exclude MULTIPLICATION_SIGN doc.md
 ```
 
+Some checks have a mechanical fix. `--fix` prints a unified diff and leaves the file alone; `--write` applies the fixes in place:
+
+```bash
+latexcheck --format doxygen --fix doc.md
+latexcheck --format doxygen --write doc.md
+```
+
+The fixer covers bare operator names (`max`), multiplication signs, Greek names, `\mbox`, low-level font commands, `\textit`, `>=`/`<=`, `\not =`/`\not \in`, ellipses, and inline math spans that only contain a single markup entity. It deliberately leaves prose and report-only checks alone; a diff is the safe way to review the rest.
+
 Help:
 ```bash
 latexcheck --help

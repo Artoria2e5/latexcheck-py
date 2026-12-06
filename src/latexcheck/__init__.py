@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import os
 import re
+import sys
 import textwrap
 from dataclasses import dataclass
 from enum import Enum
@@ -10,7 +12,14 @@ from typing import List
 
 import TexSoup
 
-from .embedded import load_formats, perform_checks_embedded, resolve_rules
+from .diagnostics import Diagnostic, diagnostics_to_positions
+from .embedded import (
+    collect_diagnostics_embedded,
+    load_formats,
+    perform_checks_embedded,
+    resolve_format,
+)
+from .fixes import fix_source
 from .helpers import SupportedLanguages, error_descriptions
 
 
@@ -41,6 +50,28 @@ class Treenode:
 
 
 AGG_STRINGS = True
+
+_TEXT_COMMAND_RE = re.compile(
+    r"\\(?:text|textnormal|textrm|textbf|textit|mbox|hbox|mathrm|mathbf|mathit|mathsf|mathtt|mathcal|mathbb|mathfrak|boldsymbol|operatorname)\s*\{"
+)
+
+
+def in_text_argument(source: str, position: int) -> bool:
+    """Return True when position falls inside a text or font command argument."""
+    for match in _TEXT_COMMAND_RE.finditer(source, 0, position):
+        depth = 0
+        index = match.end() - 1
+        while index < position:
+            if source[index] == "{":
+                depth += 1
+            elif source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            index += 1
+        if depth > 0:
+            return True
+    return False
 
 
 def is_command_with_no_text_semantics(node: Treenode):
@@ -289,27 +320,46 @@ def tree_to_str(node, depth=0):
     return s
 
 
-def perform_checks(source: str, language: SupportedLanguages = SupportedLanguages.EN, debug_mode=False):
-    errors = {}
+def collect_diagnostics(
+    source: str, language: SupportedLanguages = SupportedLanguages.EN, debug_mode=False
+) -> List[Diagnostic]:
+    diagnostics: List[Diagnostic] = []
 
-    def add_error(err_code, bad_node=None):
-        nonlocal errors
+    def add_error(err_code, bad_node=None, start=None, end=None):
         if err_code not in error_descriptions[language]:
             return
-        pos = None
-        if isinstance(bad_node, int):
-            pos = bad_node
-        elif isinstance(bad_node, Treenode):
-            pos = 0
-            while bad_node is not None and bad_node.pos is None:
-                bad_node = bad_node.prev_node
-            if bad_node and bad_node.pos and bad_node.pos:
-                pos = bad_node.pos
-
-        if err_code not in errors:
-            errors[err_code] = []
-        if pos is not None:
-            errors[err_code].append(pos)
+        node = bad_node if isinstance(bad_node, Treenode) else None
+        node_text = (node.tex or node.token or "") if node is not None else ""
+        if start is None:
+            if isinstance(bad_node, int):
+                start = bad_node
+            elif node is not None:
+                current = node
+                while current is not None and current.pos is None:
+                    current = current.prev_node
+                if current is not None and current.pos is not None:
+                    start = current.pos
+                    if end is None and current is node:
+                        end = start + len(node_text)
+                    elif end is None and node_text:
+                        found = source.find(node_text, current.pos)
+                        if found >= 0:
+                            start = found
+                            end = found + len(node_text)
+        if start is None:
+            diagnostics.append(Diagnostic(err_code))
+            return
+        if end is None:
+            end = start
+        diagnostics.append(
+            Diagnostic(
+                err_code,
+                start,
+                end,
+                in_math=bool(node and (node.is_in_math or is_math(node))),
+                display_math=bool(node and (node.is_in_display_math or is_display_math(node))),
+            )
+        )
 
     try:
         soup = TexSoup.TexSoup(source)
@@ -319,14 +369,14 @@ def perform_checks(source: str, language: SupportedLanguages = SupportedLanguage
         if offset:
             offset = int(offset.group(1))
         add_error("PARSE_ERROR", offset)
-        return errors
+        return diagnostics
 
     try:
         latex_tree = traverse_tex(soup)
         all_nodes = fill_node_links(latex_tree)
     except Exception as _:
         add_error("PARSE_ERROR", None)
-        return errors
+        return diagnostics
 
     if debug_mode:
         print(tree_to_str(latex_tree))
@@ -632,7 +682,34 @@ def perform_checks(source: str, language: SupportedLanguages = SupportedLanguage
         ):
             add_error("NUMBERED_MATH_NEEDS_REFERENCING", node)
 
-    return errors
+    diagnostics = [
+        diagnostic
+        for diagnostic in diagnostics
+        if not (
+            diagnostic.code == "TEXT_IN_MATH_MODE"
+            and diagnostic.start is not None
+            and in_text_argument(source, diagnostic.start)
+        )
+    ]
+
+    unique: List[Diagnostic] = []
+    seen = set()
+    for diagnostic in diagnostics:
+        key = (
+            diagnostic.code,
+            diagnostic.start,
+            diagnostic.end,
+            diagnostic.in_math,
+            diagnostic.display_math,
+        )
+        if key not in seen:
+            seen.add(key)
+            unique.append(diagnostic)
+    return unique
+
+
+def perform_checks(source: str, language: SupportedLanguages = SupportedLanguages.EN, debug_mode=False):
+    return diagnostics_to_positions(collect_diagnostics(source, language=language, debug_mode=debug_mode))
 
 
 def html_to_console(html_text, rich_text=True, width=80):
@@ -710,6 +787,17 @@ def main():
         metavar="CODE",
         help="Skip a check code (repeatable; comma-separated)",
     )
+    fix_group = parser.add_mutually_exclusive_group()
+    fix_group.add_argument(
+        "--fix",
+        action="store_true",
+        help="Print a unified diff of the fixes suggested by the checks",
+    )
+    fix_group.add_argument(
+        "--write",
+        action="store_true",
+        help="Apply the suggested fixes to the file in place",
+    )
     args = parser.parse_args()
 
     filename = args.filename
@@ -726,21 +814,48 @@ def main():
             return
 
     try:
-        rules = resolve_rules(filename, args.format, config_formats)
+        format_name, rules = resolve_format(filename, args.format, config_formats)
     except ValueError as e:
         print(str(e))
         return
 
-    with open(filename, mode="r", encoding="utf-8") as infile:
+    with open(filename, mode="r", encoding="utf-8", newline="") as infile:
         source = infile.read()
 
     language = SupportedLanguages.EN if args.language.lower() == "en" else SupportedLanguages.RU
     rich = args.rich.lower() == "y"
+    excluded = parse_excludes(args.exclude)
+
+    if args.fix or args.write:
+        if rules is None:
+            diagnostics = collect_diagnostics(source, language=language, debug_mode=False)
+        else:
+            diagnostics = collect_diagnostics_embedded(source, rules, language=language)
+        diagnostics = [diagnostic for diagnostic in diagnostics if diagnostic.code not in excluded]
+        fixed, chosen, skipped = fix_source(source, diagnostics, format_name)
+
+        if args.write:
+            if fixed != source:
+                with open(filename, mode="w", encoding="utf-8", newline="") as outfile:
+                    outfile.write(fixed)
+            print(f"Applied {len(chosen)} fix(es); skipped {len(skipped)} overlapping fix(es).")
+        else:
+            diff = difflib.unified_diff(
+                source.splitlines(keepends=True),
+                fixed.splitlines(keepends=True),
+                fromfile=filename,
+                tofile=filename,
+            )
+            sys.stdout.writelines(diff)
+            if not chosen:
+                print("No fixes suggested.")
+        return
+
     if rules is None:
         errors = perform_checks(source, language=language, debug_mode=False)
     else:
         errors = perform_checks_embedded(source, rules, language=language)
-    errors = filter_errors(errors, parse_excludes(args.exclude))
+    errors = filter_errors(errors, excluded)
 
     for key, value in errors.items():
         print(f"{key}:")
