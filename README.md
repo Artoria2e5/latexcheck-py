@@ -6,19 +6,26 @@ It is assumed that syntactic errors that lead to $\LaTeX$ compilation failures (
 
 Please note that the checker’s output may easily contain false positives. This is unlikely to be possible to completely eliminate due to $\LaTeX$ complexity and flexibility.
 
-Installation:
+## Installation
 ```bash
 pip install latexcheck-2e5
 ```
 
 This fork is published as `latexcheck-2e5`. The console command is still `latexcheck`.
 
-Usage:
+## Usage
 ```bash
 latexcheck somefile.tex
+latexcheck first.tex second.tex
 ```
 
-Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. Pass `--grouped` for the older output with snippets and explanations.
+Directories need `-R`/`--recursive`. Use `-I`/`--ignore` to prune paths while recursing; the option is repeatable. Patterns follow `.gitignore`: a bare name matches at any depth, a pattern with `/` is relative to each root, a leading `/` anchors it, and a trailing `/` matches directories only:
+
+```bash
+latexcheck --format doxygen -R -I 3rdparty -I "*.min.js" doc/
+```
+
+Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. The command exits 1 when it reports findings. Pass `--grouped` for the older output with snippets and explanations.
 
 TeX math often sits inside Markdown or another markup file, not a standalone `.tex` file. Use `--format` to check the formulas where they are:
 

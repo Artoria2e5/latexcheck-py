@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latexcheck-2e5"
-version = "1.3.1"
+version = "1.4.0"
 description = "LaTeX linter"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -26,6 +26,7 @@ classifiers = [
 ]
 dependencies = [
     "texsoup>=0.3.1",
+    "gitignore-parser>=0.1.13",
 ]
 urls = { "Homepage" = "https://github.com/Artoria2e5/latexcheck-py" }
 

@@ -149,6 +149,53 @@ class CliFixTests(unittest.TestCase):
             with open(path, "r", encoding="utf-8", newline="") as sample:
                 self.assertEqual(sample.read(), r"\[ V \leftarrow \max(R,G,B) \]" + "\n")
 
+    def test_multiple_paths(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            first = os.path.join(tmp, "first.tex")
+            second = os.path.join(tmp, "second.tex")
+            for path in (first, second):
+                with open(path, "w", encoding="utf-8", newline="") as sample:
+                    sample.write(source)
+            output = self.run_main([first, second])
+            self.assertIn("first.tex:1:17-26: BACKSLASH_NEEDED", output)
+            self.assertIn("second.tex:1:17-26: BACKSLASH_NEEDED", output)
+
+    def test_recursive_with_ignore(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            skipped = os.path.join(tmp, "skip")
+            os.makedirs(skipped)
+            for path in (os.path.join(tmp, "kept.tex"), os.path.join(skipped, "ignored.tex")):
+                with open(path, "w", encoding="utf-8", newline="") as sample:
+                    sample.write(source)
+            output = self.run_main(["-R", "-I", "skip", tmp])
+            self.assertIn("kept.tex:1:17-26: BACKSLASH_NEEDED", output)
+            self.assertNotIn("ignored.tex", output)
+
+    def test_ignore_leading_slash_anchors_at_root(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            nested = os.path.join(tmp, "nested", "skip")
+            os.makedirs(nested)
+            for path in (os.path.join(tmp, "skip", "root.tex"), os.path.join(nested, "nested.tex")):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8", newline="") as sample:
+                    sample.write(source)
+            output = self.run_main(["-R", "-I", "/skip", tmp])
+            self.assertNotIn("root.tex", output)
+            self.assertIn("nested.tex:1:17-26: BACKSLASH_NEEDED", output)
+
+    def test_ignore_bare_name_matches_any_depth(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            ignored = os.path.join(tmp, "nested", "3rdparty")
+            os.makedirs(ignored)
+            with open(os.path.join(ignored, "ignored.tex"), "w", encoding="utf-8", newline="") as sample:
+                sample.write(source)
+            output = self.run_main(["-R", "-I", "3rdparty", tmp])
+            self.assertNotIn("ignored.tex", output)
+
 
 if __name__ == "__main__":
     unittest.main()
