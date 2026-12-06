@@ -11,16 +11,16 @@ Installation:
 pip install latexcheck-2e5
 ```
 
-This fork is published as `latexcheck-2e5`; the console command is still `latexcheck`.
+This fork is published as `latexcheck-2e5`. The console command is still `latexcheck`.
 
 Usage:
 ```bash
 latexcheck somefile.tex
 ```
 
-Each finding is printed on one line as `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. Pass `--grouped` for the older per-code output with snippets and explanations.
+Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. Pass `--grouped` for the older output with snippets and explanations.
 
-TeX math is often embedded in Markdown or other markup instead of living in a standalone `.tex` file. Use `--format` to lint the formulas in place:
+TeX math often sits inside Markdown or another markup file, not a standalone `.tex` file. Use `--format` to check the formulas where they are:
 
 ```bash
 latexcheck --format doxygen doc.md
@@ -31,9 +31,9 @@ Built-in formats:
 - `markdown`: `$...$` and `$$...$$`.
 - `doxygen`: `\f$...\f$` and `\f[...\f]` (used by OpenCV's docs).
 
-Doxygen rules set `infer_line_prefix`: the comment marker before the opening delimiter (`*`, `///`, or `//!`) is reused for continuation lines. A rule may also set `line_prefix` to an explicit regex.
+Doxygen rules set `infer_line_prefix`. The comment marker before the opening delimiter (`*`, `///`, or `//!`) is reused on continuation lines. A rule can also set `line_prefix` to an explicit regex.
 
-For other delimiters, pass a JSON config. A format with `extensions` is selected automatically when `--format` is omitted:
+For other delimiters, pass a JSON config. If you omit `--format`, a format with a matching `extensions` entry is selected automatically:
 
 ```json
 {
@@ -54,20 +54,20 @@ For other delimiters, pass a JSON config. A format with `extensions` is selected
 latexcheck --config formats.json doc.md
 ```
 
-To silence a check that does not apply, use `--exclude` (repeatable, comma-separated):
+Use `--exclude` to skip a check code. You can repeat the option or separate codes with commas:
 
 ```bash
 latexcheck --exclude MULTIPLICATION_SIGN doc.md
 ```
 
-Some checks have a mechanical fix. `--fix` prints a unified diff and leaves the file alone; `--write` applies the fixes in place:
+Some checks have a mechanical fix. `--fix` prints a unified diff and leaves the file alone. `--write` applies the fixes in place:
 
 ```bash
 latexcheck --format doxygen --fix doc.md
 latexcheck --format doxygen --write doc.md
 ```
 
-The fixer covers bare operator names (`max`), multiplication signs, Greek names, `\mbox`, low-level font commands, `\textit`, `>=`/`<=`, `\not =`/`\not \in`, ellipses, and inline math spans that only contain a single markup entity. It deliberately leaves prose and report-only checks alone; a diff is the safe way to review the rest.
+The fixer handles bare operator names (`max`), multiplication signs, Greek names, `\mbox`, low-level font commands, `\textit`, `>=`/`<=`, `\not =`/`\not \in`, ellipses, and inline math spans that contain only one markup entity. It leaves prose and report-only checks alone. Review the diff before using `--write`.
 
 Help:
 ```bash
