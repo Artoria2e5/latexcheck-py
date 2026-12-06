@@ -27,7 +27,43 @@ latexcheck --format doxygen -R -I 3rdparty -I "*.min.js" doc/
 
 Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. The command exits 1 when it reports findings. Pass `--grouped` for the older output with snippets and explanations.
 
-TeX math often sits inside Markdown or another markup file, not a standalone `.tex` file. Use `--format` to check the formulas where they are:
+## Configuration
+
+`--config` reads a JSON with Comments file; comments and trailing commas are allowed.
+It can define formats and defaults for most options:
+
+```jsonc
+{
+  // Used when no paths are given on the command line.
+  "paths": ["doc/"],
+  "format": "doxygen",
+  "recursive": true,
+  "ignore": ["3rdparty", "*.min.js"],
+  "exclude": ["MULTIPLICATION_SIGN"],
+  "language": "EN",
+  "rich": true,
+  "grouped": false
+}
+```
+
+- `paths`: a path or an array of paths.
+- `format`: `tex`, `markdown`, `doxygen`, or a name from `formats`.
+- `formats`: custom embedded-math formats; see below.
+- `recursive`: recurse into directories.
+- `ignore`: gitignore-style patterns for `recursive`; accepts a string or an array.
+- `exclude`: check codes to skip; accepts a string or an array.
+- `language`: `EN` or `RU`.
+- `rich`: rich terminal output; `true`/`false`.
+- `grouped`: group findings by check code with snippets and explanations.
+
+Command-line paths replace `paths`.
+Explicit scalar flags override their config values.
+`exclude` and `ignore` are combined with the command-line values.
+
+### Formats
+
+TeX math often sits inside Markdown or another markup file, not a standalone `.tex` file.
+Use `--format` to check the formulas where they are:
 
 ```bash
 latexcheck --format doxygen doc.md
@@ -38,11 +74,14 @@ Built-in formats:
 - `markdown`: `$...$` and `$$...$$`.
 - `doxygen`: `\f$...\f$` and `\f[...\f]` (used by OpenCV's docs).
 
-Doxygen rules set `infer_line_prefix`. The comment marker before the opening delimiter (`*`, `///`, or `//!`) is reused on continuation lines. A rule can also set `line_prefix` to an explicit regex.
+Doxygen rules set `infer_line_prefix`.
+The comment marker before the opening delimiter (`*`, `///`, or `//!`) is reused on continuation lines.
+A rule can also set `line_prefix` to an explicit regex.
 
-For other delimiters, pass a JSON config. If you omit `--format`, a format with a matching `extensions` entry is selected automatically:
+For other delimiters, add a `formats` array to the config.
+If you omit `--format`, a format with a matching `extensions` entry is selected automatically:
 
-```json
+```jsonc
 {
   "formats": [
     {
