@@ -25,13 +25,13 @@ Directories need `-R`/`--recursive`. Use `-I`/`--ignore` to prune paths while re
 latexcheck --format doxygen -R -I 3rdparty -I "*.min.js" doc/
 ```
 
-Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. The command exits 1 when it reports findings. Pass `--grouped` for the older output with snippets and explanations.
+Each finding takes one line: `path:line:column: CODE`, or `path:line:start_column-end_column: CODE` for a range. The command exits 1 when it reports findings. Pass `-g`/`--grouped` for the older output with snippets and explanations.
 
 Use `--output FILE` (or `-o FILE`) to write results to a file instead of stdout. Errors still go to stderr.
 
 ## Configuration
 
-`--config` reads a JSON with Comments file; comments and trailing commas are allowed.
+`-c`/`--config` reads a JSON with Comments file; comments and trailing commas are allowed.
 It can define formats and defaults for most options:
 
 ```jsonc
@@ -67,7 +67,7 @@ Explicit scalar flags override their config values.
 ### Formats
 
 TeX math often sits inside Markdown or another markup file, not a standalone `.tex` file.
-Use `--format` to check the formulas where they are:
+Use `-t`/`--format` to check the formulas where they are:
 
 ```bash
 latexcheck --format doxygen doc.md
@@ -83,7 +83,7 @@ The comment marker before the opening delimiter (`*`, `///`, or `//!`) is reused
 A rule can also set `line_prefix` to an explicit regex.
 
 For other delimiters, add a `formats` array to the config.
-If you omit `--format`, a format with a matching `extensions` entry is selected automatically:
+If you omit `-t`/`--format`, a format with a matching `extensions` entry is selected automatically:
 
 ```jsonc
 {
@@ -104,20 +104,20 @@ If you omit `--format`, a format with a matching `extensions` entry is selected 
 latexcheck --config formats.json doc.md
 ```
 
-Use `--exclude` to skip a check code. You can repeat the option or separate codes with commas:
+Use `-x`/`--exclude` to skip a check code. You can repeat the option or separate codes with commas:
 
 ```bash
 latexcheck --exclude MULTIPLICATION_SIGN doc.md
 ```
 
-Some checks have a mechanical fix. `--fix` prints a unified diff and leaves the file alone. `--write` applies the fixes in place:
+Some checks have a mechanical fix. `-f`/`--fix` prints a unified diff and leaves the file alone. `-w`/`--write` applies the fixes in place:
 
 ```bash
 latexcheck --format doxygen --fix doc.md
 latexcheck --format doxygen --write doc.md
 ```
 
-The fixer handles bare operator names (`max`), multiplication signs, Greek names, `\mbox`, low-level font commands, `\textit`, `>=`/`<=`, `\not =`/`\not \in`, ellipses, and inline math spans that contain only one markup entity. It leaves prose and report-only checks alone. Review the diff before using `--write`.
+The fixer handles bare operator names (`max`), multiplication signs, Greek names, `\mbox`, low-level font commands, `\textit`, `>=`/`<=`, `\not =`/`\not \in`, ellipses, and inline math spans that contain only one markup entity. It leaves prose and report-only checks alone. Review the diff before using `-w`/`--write`.
 
 Help:
 ```bash
