@@ -395,7 +395,7 @@ def collect_diagnostics(
     re_space_after_parenthesis = re.compile(r"\(\s")
     re_cyrillic_tricky_letter = re.compile(r"[уехаос]")
     re_latin_c_in_rus_text = re.compile(r"[а-яё]\s*c|c\s*[а-яё]", re.IGNORECASE)
-    re_math_command = re.compile(r"\\(?:infty|cdot|sum)\b|[0-9 \n][=+*^]|[=+*^][0-9 \n]")
+    re_math_command = re.compile(r"\\(?:infty|cdot|sum)|[0-9 \n][=+*^]|[+*^][0-9 \n]")
     re_latin_letter_outside_math_ru = re.compile(r" (^|[, .~])[a-zA-Z]($|[,.:!? ~-]) ")
     re_latin_letter_outside_math_en = re.compile(r" (^|[, .~])[b-zA-HJ-Z]($|[,.:!? ~-]) ")
     re_capitalization_after_comma = re.compile(r"[,;:]\s*[А-ЯЁA-Z]")
@@ -744,10 +744,10 @@ def html_to_console(html_text, rich_text=True, width=80):
     wrapper = textwrap.TextWrapper(width=width)
     text = wrapper.fill(text)
 
-    text = re.sub(r"<em>([^<]*?)</em>", f"{formats['italics']}\\1{formats['end']}", text)
-    text = re.sub(r"<strong>([^<]*?)</strong>", f"{formats['bold']}\\1{formats['end']}", text)
-    text = re.sub(r"<code>([^<]*?)</code>", f"{formats['green']}\\1{formats['end']}", text)
-    text = re.sub(r'<a\s+href="([^"]*)"[^>]*>([^<]*?)</a>', f"[{formats['underline']}\\2{formats['end']}](\\1)", text)
+    text = re.sub(r"<em>([^\n<]*(?:<(?!/em>)[^\n<]*)*)</em>", f"{formats['italics']}\\1{formats['end']}", text)
+    text = re.sub(r"<strong>([^\n<]*(?:<(?!/strong>)[^\n<]*)*)</strong>", f"{formats['bold']}\\1{formats['end']}", text)
+    text = re.sub(r"<code>([^\n<]*(?:<(?!/code>)[^\n<]*)*)</code>", f"{formats['green']}\\1{formats['end']}", text)
+    text = re.sub(r'<a\s+href="([^"]*)"[^>]*>([^\n<]*(?:<(?!/a>)[^\n<]*)*)</a>', f"[{formats['underline']}\\2{formats['end']}](\\1)", text)
 
     return text
 
