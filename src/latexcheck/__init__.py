@@ -8,7 +8,7 @@ import sys
 import textwrap
 from dataclasses import dataclass
 from enum import Enum
-from typing import List
+from typing import List, Optional
 
 import TexSoup
 
@@ -769,6 +769,37 @@ def filter_errors(errors, excluded):
     return {code: positions for code, positions in errors.items() if code not in excluded}
 
 
+def line_column(source: str, position: int):
+    line = source.count("\n", 0, position) + 1
+    line_start = source.rfind("\n", 0, position) + 1
+    return line, position - line_start + 1
+
+
+def format_location(source: str, diagnostic: Diagnostic) -> Optional[str]:
+    if diagnostic.start is None:
+        return None
+    start = diagnostic.start
+    end = diagnostic.end
+    if end is not None:
+        while start < end and source[start].isspace():
+            start += 1
+        while end > start and source[end - 1].isspace():
+            end -= 1
+    line, column = line_column(source, start)
+    if end is not None and end > start:
+        end_line, end_column = line_column(source, end - 1)
+        if end_line == line:
+            return f"{line}:{column}-{end_column}"
+    return f"{line}:{column}"
+
+
+def diagnostic_sort_key(source: str, diagnostic: Diagnostic):
+    if diagnostic.start is None:
+        return (float("inf"), 0, diagnostic.code, 0)
+    line, column = line_column(source, diagnostic.start)
+    return (line, column, diagnostic.code, diagnostic.end or 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Perform checks on a LaTeX file.")
     parser.add_argument("filename", help="Path to the LaTeX file")
@@ -797,6 +828,11 @@ def main():
         "--write",
         action="store_true",
         help="Apply the suggested fixes to the file in place",
+    )
+    parser.add_argument(
+        "--grouped",
+        action="store_true",
+        help="Group results by check code with snippets and explanations",
     )
     args = parser.parse_args()
 
@@ -851,17 +887,38 @@ def main():
                 print("No fixes suggested.")
         return
 
-    if rules is None:
-        errors = perform_checks(source, language=language, debug_mode=False)
-    else:
-        errors = perform_checks_embedded(source, rules, language=language)
-    errors = filter_errors(errors, excluded)
+    if args.grouped:
+        if rules is None:
+            errors = perform_checks(source, language=language, debug_mode=False)
+        else:
+            errors = perform_checks_embedded(source, rules, language=language)
+        errors = filter_errors(errors, excluded)
 
-    for key, value in errors.items():
-        print(f"{key}:")
-        print("\n    ".join(repr(source[max(0, t - 10) : t + 20]) for t in value))
-        if explanation := error_descriptions[language][key]:
-            print(f'\nExplanation:  {html_to_console(explanation["msg"], rich_text=rich)}\n')
+        for key, value in errors.items():
+            print(f"{key}:")
+            print("\n    ".join(repr(source[max(0, t - 10) : t + 20]) for t in value))
+            if explanation := error_descriptions[language][key]:
+                print(f'\nExplanation:  {html_to_console(explanation["msg"], rich_text=rich)}\n')
+        return
+
+    if rules is None:
+        diagnostics = collect_diagnostics(source, language=language, debug_mode=False)
+    else:
+        diagnostics = collect_diagnostics_embedded(source, rules, language=language)
+    diagnostics = [diagnostic for diagnostic in diagnostics if diagnostic.code not in excluded]
+    diagnostics.sort(key=lambda diagnostic: diagnostic_sort_key(source, diagnostic))
+
+    seen = set()
+    for diagnostic in diagnostics:
+        key = (diagnostic.code, diagnostic.start, diagnostic.end)
+        if key in seen:
+            continue
+        seen.add(key)
+        location = format_location(source, diagnostic)
+        if location is None:
+            print(f"{filename}: {diagnostic.code}")
+        else:
+            print(f"{filename}:{location}: {diagnostic.code}")
 
 
 if __name__ == "__main__":

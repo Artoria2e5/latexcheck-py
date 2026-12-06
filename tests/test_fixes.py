@@ -111,6 +111,24 @@ class CliFixTests(unittest.TestCase):
             with open(path, "r", encoding="utf-8", newline="") as sample:
                 self.assertEqual(sample.read(), source)
 
+    def test_default_output_is_line_based(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sample.tex")
+            with open(path, "w", encoding="utf-8", newline="") as sample:
+                sample.write(source)
+            output = self.run_main([path])
+            self.assertIn(f"{path}:1:17-26: BACKSLASH_NEEDED", output)
+
+    def test_grouped_output_is_still_available(self):
+        source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sample.tex")
+            with open(path, "w", encoding="utf-8", newline="") as sample:
+                sample.write(source)
+            output = self.run_main(["--grouped", path])
+            self.assertIn("BACKSLASH_NEEDED:", output)
+
     def test_write_applies_fixes(self):
         source = r"\[ V \leftarrow max(R,G,B) \]" + "\n"
         with tempfile.TemporaryDirectory() as tmp:
