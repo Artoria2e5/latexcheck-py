@@ -32,6 +32,7 @@ _GREEK_COMMANDS = {
     "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
     "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi",
     "chi", "psi", "omega", "varepsilon", "vartheta", "varphi", "varrho", "varsigma", "varpi",
+    "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
 }
 _PROSE_WORDS = {
     "and", "are", "as", "at", "be", "by", "for", "from", "if", "images", "in", "is", "of",
@@ -43,18 +44,6 @@ _MARKUP_ENTITIES = {
     r"\leftarrow": "&larr;",
     r"\uparrow": "&uarr;",
     r"\downarrow": "&darr;",
-    r"\alpha": "&alpha;",
-    r"\beta": "&beta;",
-    r"\gamma": "&gamma;",
-    r"\delta": "&delta;",
-    r"\theta": "&theta;",
-    r"\lambda": "&lambda;",
-    r"\mu": "&mu;",
-    r"\pi": "&pi;",
-    r"\rho": "&rho;",
-    r"\sigma": "&sigma;",
-    r"\phi": "&phi;",
-    r"\omega": "&omega;",
 }
 
 
@@ -92,6 +81,8 @@ def _fix_word(source: str, diagnostic: Diagnostic, start: int, end: int, fixes: 
             continue
         if word.islower() and lower in _GREEK_COMMANDS:
             replacement = _command(lower, source, start + match.end())
+        elif word in _GREEK_COMMANDS:
+            replacement = _command(word, source, start + match.end())
         else:
             replacement = "\\mathit{" + word + "}"
         _add(fixes, start + match.start(), start + match.end(), replacement, diagnostic.code, 10)
@@ -137,6 +128,15 @@ def _fix_not(source: str, diagnostic: Diagnostic, start: int, end: int, fixes: L
         _add(fixes, start, match.end(), _command("notin", source, match.end()), diagnostic.code, 30)
 
 
+def _markup_entity(body: str):
+    entity = _MARKUP_ENTITIES.get(body)
+    if entity:
+        return entity
+    if body.startswith("\\") and body[1:] in _GREEK_COMMANDS:
+        return f"&{body[1:]};"
+    return None
+
+
 def _fix_unnecessary_math(
     source: str, diagnostic: Diagnostic, start: int, end: int, fixes: List[Fix], fmt: str
 ) -> None:
@@ -148,7 +148,7 @@ def _fix_unnecessary_math(
     body = source[span.body_start : span.body_end].strip()
     if "\n" in body:
         return
-    entity = _MARKUP_ENTITIES.get(body)
+    entity = _markup_entity(body)
     if entity:
         _add(fixes, span.start, span.end, entity, diagnostic.code, 40)
 

@@ -32,6 +32,10 @@ class FixTests(unittest.TestCase):
     def test_greek_name_becomes_command(self):
         self.assertEqual(self.fix(r"\[ delta \]"), r"\[ \delta \]")
 
+    def test_upper_greek_name_becomes_command(self):
+        self.assertEqual(self.fix(r"\[ Delta \]"), r"\[ \Delta \]")
+        self.assertEqual(self.fix(r"\[ Omega \]"), r"\[ \Omega \]")
+
     def test_prose_word_is_left_alone(self):
         source = r"\[ otherwise \]"
         self.assertEqual(self.fix(source), source)
@@ -67,6 +71,11 @@ class FixTests(unittest.TestCase):
     def test_embedded_markdown(self):
         source = r"$\leftrightarrow$ and $max(R,G,B)$"
         self.assertEqual(self.fix(source, "markdown"), r"&harr; and $\max(R,G,B)$")
+
+    def test_greek_markup_entity_is_derived(self):
+        self.assertEqual(self.fix(r"$\alpha$", "markdown"), "&alpha;")
+        self.assertEqual(self.fix(r"$\Gamma$", "markdown"), "&Gamma;")
+        self.assertEqual(self.fix(r"$\varepsilon$", "markdown"), "&varepsilon;")
 
     def test_embedded_doxygen(self):
         source = r"* \f[V \leftarrow max(R,G,B)\f]"
